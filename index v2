@@ -1,0 +1,487 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BBB Transport Simulator</title>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: #f4f7fb;
+  color: #17233b;
+}
+
+main {
+  max-width: 900px;
+  margin: 30px auto;
+  padding: 20px;
+}
+
+h1 { margin-bottom: 8px; }
+h2 { margin-top: 0; }
+
+.subtitle { color: #63718a; margin-top: 0; }
+
+.panel {
+  background: white;
+  border: 1px solid #dce4ef;
+  border-radius: 16px;
+  padding: 22px;
+  margin: 18px 0;
+  box-shadow: 0 4px 18px #17233b08;
+}
+
+.diagram {
+  display: grid;
+  grid-template-columns: 1fr 110px 1fr;
+  min-height: 210px;
+  overflow: hidden;
+  border-radius: 12px;
+  text-align: center;
+}
+
+.blood, .brain {
+  padding: 22px 10px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.blood { background: #fff0f1; }
+.brain { background: #edf3ff; }
+
+.barrier {
+  background: #c8d5e8;
+  border-left: 5px solid #8da4c5;
+  border-right: 5px solid #8da4c5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: bold;
+  writing-mode: vertical-rl;
+  letter-spacing: 2px;
+}
+
+.molecules {
+  font-size: 25px;
+  letter-spacing: 4px;
+  min-height: 45px;
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+
+.controls label { font-weight: bold; }
+
+input[type="range"] {
+  width: 100%;
+  margin: 18px 0;
+}
+
+.result {
+  font-size: 28px;
+  font-weight: bold;
+  margin: 8px 0;
+}
+
+.small {
+  font-size: 13px;
+  color: #68768c;
+  line-height: 1.6;
+}
+
+canvas {
+  width: 100%;
+  height: 260px;
+  display: block;
+}
+
+button {
+  border: 0;
+  border-radius: 9px;
+  background: #253e69;
+  color: white;
+  padding: 10px 18px;
+  cursor: pointer;
+  font-size: 15px;
+}
+
+button:hover { background: #36588f; }
+
+.equation {
+  background: #f1f5fa;
+  padding: 14px;
+  border-radius: 10px;
+  font-family: Georgia, serif;
+  text-align: center;
+  font-size: 20px;
+  margin: 12px 0;
+}
+
+.validation {
+  background: #f1f5fa;
+  border-radius: 10px;
+  padding: 15px;
+  margin: 12px 0;
+}
+
+.validation p {
+  margin: 9px 0;
+  font-size: 14px;
+}
+
+.status {
+  font-weight: bold;
+  color: #24734b;
+}
+
+footer {
+  color: #718096;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+@media(max-width: 600px) {
+  main { padding: 12px; }
+  .diagram { grid-template-columns: 1fr 55px 1fr; }
+  .barrier { font-size: 12px; }
+  .panel { padding: 16px; }
+}
+</style>
+</head>
+
+<body>
+<main>
+
+<h1>Blood–Brain Barrier Simulator</h1>
+<p class="subtitle">
+A simplified mathematical model of passive drug transport
+</p>
+
+<section class="panel">
+  <h2>How the barrier works</h2>
+
+  <div class="diagram">
+    <div class="blood">
+      <strong>Blood</strong>
+      <span>Fixed concentration: 1</span>
+      <div class="molecules" id="bloodMolecules">● ● ● ● ●</div>
+    </div>
+
+    <div class="barrier">BBB</div>
+
+    <div class="brain">
+      <strong>Brain tissue</strong>
+      <span>Initial concentration: 0</span>
+      <div class="molecules" id="brainMolecules">—</div>
+    </div>
+  </div>
+
+  <p class="small">
+    The blood–brain barrier regulates the movement of substances
+    between the bloodstream and brain tissue.
+  </p>
+</section>
+
+<section class="panel controls">
+  <h2>Adjust barrier permeability</h2>
+
+  <label for="permeability">
+    Relative permeability (normalised scale):
+    <span id="pValue">50%</span>
+  </label>
+
+  <input
+    id="permeability"
+    type="range"
+    min="0"
+    max="100"
+    value="50"
+  >
+
+  <p class="small">
+    The 0–100 scale represents relative model settings.
+    It does not represent experimentally measured biological
+    permeability percentages.
+  </p>
+
+  <div class="result" id="brainValue">
+    Brain concentration: 0.70
+  </div>
+
+  <p id="explanation"></p>
+
+  <p class="small" id="modelInfo">
+    Scaling factor: 0.04 | Simulation steps: 60
+  </p>
+
+  <button id="reset">Reset simulation</button>
+</section>
+
+<section class="panel">
+  <h2>Brain concentration over time</h2>
+
+  <canvas id="chart" width="800" height="300"></canvas>
+
+  <p class="small">
+    X-axis: Time steps. Y-axis: Normalised brain concentration.
+    The dashed line represents the fixed blood concentration of 1.
+  </p>
+</section>
+
+<section class="panel">
+  <h2>Mathematical model</h2>
+
+  <div class="equation">
+    J = P (C<sub>blood</sub> − C<sub>brain</sub>)
+  </div>
+
+  <div class="equation">
+    C(t+1) = C(t) + 0.04J
+  </div>
+
+  <p class="small">
+    P is the normalised permeability input, J is transport flux,
+    and C represents concentration. The 0.04 scaling factor
+    determines the concentration change at each time step.
+  </p>
+
+  <div class="validation">
+    <h3>Model validation checks</h3>
+
+    <p>
+      <strong>Check 1: Zero permeability</strong><br>
+      P = 0 should produce no transport, leaving brain
+      concentration at zero.
+    </p>
+    <p id="zeroCheck" class="status">
+      Checking...
+    </p>
+
+    <hr>
+
+    <p>
+      <strong>Check 2: Increased permeability</strong><br>
+      Higher permeability should produce a faster approach
+      towards the fixed blood concentration.
+    </p>
+    <p id="higherCheck" class="status">
+      Checking...
+    </p>
+  </div>
+
+  <p class="small">
+    These checks examine whether the calculations behave
+    consistently with the model equations. They do not establish
+    experimental or clinical validity.
+  </p>
+</section>
+
+<footer>
+  Reference:
+  <a
+    href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6722198/"
+    target="_blank"
+    rel="noopener"
+  >
+    Improving the Prediction of Local Drug Distribution Profiles
+    in the Brain with a New 2D Mathematical Model (2019)
+  </a>
+</footer>
+
+</main>
+
+<script>
+const slider = document.getElementById("permeability");
+const pValue = document.getElementById("pValue");
+const brainValue = document.getElementById("brainValue");
+const explanation = document.getElementById("explanation");
+
+const bloodMolecules = document.getElementById("bloodMolecules");
+const brainMolecules = document.getElementById("brainMolecules");
+
+const zeroCheck = document.getElementById("zeroCheck");
+const higherCheck = document.getElementById("higherCheck");
+
+const canvas = document.getElementById("chart");
+const ctx = canvas.getContext("2d");
+
+const SCALING_FACTOR = 0.04;
+const TIME_STEPS = 60;
+const BLOOD_CONCENTRATION = 1;
+
+let brainConcentration = 0;
+let history = [];
+
+function calculate(permeability) {
+  let concentration = 0;
+  const values = [0];
+
+  for (let t = 0; t < TIME_STEPS; t++) {
+    const flux = permeability *
+      (BLOOD_CONCENTRATION - concentration);
+
+    concentration += SCALING_FACTOR * flux;
+    values.push(concentration);
+  }
+
+  return {
+    finalConcentration: concentration,
+    history: values
+  };
+}
+
+function validateModel() {
+  const zeroResult = calculate(0);
+  const lowResult = calculate(0.25);
+  const highResult = calculate(0.75);
+
+  const zeroPassed =
+    zeroResult.finalConcentration === 0 &&
+    zeroResult.history.every(value => value === 0);
+
+  const higherPassed =
+    highResult.finalConcentration >
+    lowResult.finalConcentration;
+
+  zeroCheck.textContent = zeroPassed
+    ? "✓ Passed: Concentration remains at zero."
+    : "✗ Failed: Unexpected concentration change.";
+
+  higherCheck.textContent = higherPassed
+    ? "✓ Passed: Higher permeability produces a faster approach."
+    : "✗ Failed: Results do not match the expected relationship.";
+
+  zeroCheck.style.color = zeroPassed ? "#24734b" : "#b42318";
+  higherCheck.style.color = higherPassed ? "#24734b" : "#b42318";
+}
+
+function simulate() {
+  const permeability = Number(slider.value) / 100;
+
+  const result = calculate(permeability);
+
+  brainConcentration = result.finalConcentration;
+  history = result.history;
+
+  pValue.textContent = slider.value + "%";
+
+  brainValue.textContent =
+    "Brain concentration: " +
+    brainConcentration.toFixed(2);
+
+  const passed = Math.round(brainConcentration * 10);
+
+  brainMolecules.textContent =
+    passed > 0
+      ? "● ".repeat(Math.min(passed, 10))
+      : "—";
+
+  const remaining = Math.max(1, 10 - passed);
+
+  bloodMolecules.textContent =
+    "● ".repeat(remaining);
+
+  if (permeability === 0) {
+    explanation.textContent =
+      "At zero permeability, the model predicts no passive transport.";
+  } else {
+    explanation.textContent =
+      "Increasing relative permeability increases transport flux " +
+      "and speeds up the approach towards the blood concentration.";
+  }
+
+  drawChart();
+}
+
+function drawChart() {
+  const w = canvas.width;
+  const h = canvas.height;
+
+  ctx.clearRect(0, 0, w, h);
+
+  const left = 55;
+  const right = 20;
+  const top = 25;
+  const bottom = 40;
+
+  const plotW = w - left - right;
+  const plotH = h - top - bottom;
+
+  ctx.strokeStyle = "#dce4ef";
+  ctx.lineWidth = 1;
+  ctx.font = "14px Arial";
+  ctx.fillStyle = "#64748b";
+
+  for (let i = 0; i <= 5; i++) {
+    const y = top + plotH * i / 5;
+
+    ctx.beginPath();
+    ctx.moveTo(left, y);
+    ctx.lineTo(w - right, y);
+    ctx.stroke();
+
+    ctx.fillText((1 - i / 5).toFixed(1), 12, y + 5);
+  }
+
+  // Fixed blood concentration reference line
+  ctx.save();
+  ctx.setLineDash([7, 5]);
+  ctx.strokeStyle = "#d97757";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(left, top);
+  ctx.lineTo(w - right, top);
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.fillStyle = "#d97757";
+  ctx.font = "12px Arial";
+  ctx.fillText("Blood concentration = 1", left + 8, top + 16);
+
+  ctx.fillStyle = "#64748b";
+  ctx.font = "14px Arial";
+  ctx.fillText("Time (model steps)", w / 2 - 55, h - 8);
+
+  ctx.save();
+  ctx.translate(16, h / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.fillText("Normalised brain concentration", -100, 0);
+  ctx.restore();
+
+  // Brain concentration curve
+  ctx.strokeStyle = "#3b82f6";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+
+  history.forEach((value, index) => {
+    const x = left + plotW * index / (history.length - 1);
+    const y = top + plotH * (1 - value);
+
+    if (index === 0) {
+      ctx.moveTo(x, y);
+    } else {
+      ctx.lineTo(x, y);
+    }
+  });
+
+  ctx.stroke();
+}
+
+slider.addEventListener("input", simulate);
+
+document.getElementById("reset").addEventListener("click", () => {
+  slider.value = 50;
+  simulate();
+});
+
+validateModel();
+simulate();
+</script>
+
+</body>
+</html>
